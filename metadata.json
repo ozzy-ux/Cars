@@ -1,0 +1,6 @@
+{
+  "name": "Lowrider 64 Turnaround & Three.js Feasibility",
+  "description": "Multi-angle reference sheet generator preview and Three.js buildability assessment for the stylized floral 1964 lowrider.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

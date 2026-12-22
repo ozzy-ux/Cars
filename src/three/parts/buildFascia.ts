@@ -72,26 +72,77 @@ function createSculptedBumper(
     }
   }
 
-  // Close left & right bumper end caps cleanly
-  const addEndCap = (ringStart: number, xVal: number, flip: boolean) => {
-    const capCenterIdx = positions.length / 3;
-    const zAvg =
-      (positions[ringStart * 3 + 2] + positions[(ringStart + 5) * 3 + 2]) * 0.5;
-    positions.push(xVal, 0, zAvg);
-    uvs.push(0.5, 0.5);
-    for (let ip = 0; ip < pCount - 1; ip++) {
-      const a = ringStart + ip;
-      const b = ringStart + ip + 1;
-      if (flip) {
-        indices.push(capCenterIdx, b, a);
+  // Close left & right bumper end caps with unshared (split-normal) pole-free quad strips
+  // so flat ±X cap normals never bleed onto the curved chrome bumper blade.
+  const addEndCap = (ringStart: number, xVal: number, isLeftCap: boolean) => {
+    // Extract the 9 unique perimeter points [0..8] for this end ring
+    const getYZ = (ip: number): [number, number] => [
+      positions[(ringStart + ip) * 3 + 1],
+      positions[(ringStart + ip) * 3 + 2],
+    ];
+    const [yBot, zBack] = getYZ(0);
+    const [yTop] = getYZ(8);
+    // Ascending front/top stations [1..7]
+    const frontStations: [number, number][] = [];
+    for (let ip = 1; ip <= 7; ip++) {
+      frontStations.push(getYZ(ip));
+    }
+
+    // Build matched back/front station columns so the cap forms clean quads (max valence <= 5, zero center pole)
+    const backCol: number[] = [];
+    const frontCol: number[] = [];
+
+    const pushCapVert = (y: number, z: number): number => {
+      const idx = positions.length / 3;
+      positions.push(xVal, y, z);
+      uvs.push((z / depth) * 0.5 + 0.5, y / (hh * 2) + 0.5);
+      return idx;
+    };
+
+    // Row 0: bottom tuck back + bottom lip front
+    backCol.push(pushCapVert(yBot, zBack));
+    frontCol.push(pushCapVert(frontStations[0][0], frontStations[0][1]));
+
+    // Intermediate rows: matching Y along back edge paired with sculpted front profile stations
+    for (let i = 1; i < frontStations.length - 1; i++) {
+      const [fy, fz] = frontStations[i];
+      backCol.push(pushCapVert(fy, zBack));
+      frontCol.push(pushCapVert(fy, fz));
+    }
+
+    // Top row: top tuck back + upper shelf front
+    const lastFront = frontStations[frontStations.length - 1];
+    backCol.push(pushCapVert(yTop, zBack));
+    frontCol.push(pushCapVert(lastFront[0], lastFront[1]));
+
+    // Outward normal is -X on left cap, +X on right cap
+    const targetNx = isLeftCap ? -1 : 1;
+    const emitTri = (i0: number, i1: number, i2: number) => {
+      const ay = positions[i1 * 3 + 1] - positions[i0 * 3 + 1];
+      const az = positions[i1 * 3 + 2] - positions[i0 * 3 + 2];
+      const by = positions[i2 * 3 + 1] - positions[i0 * 3 + 1];
+      const bz = positions[i2 * 3 + 2] - positions[i0 * 3 + 2];
+      // X component of (v1 - v0) x (v2 - v0)
+      const crossX = ay * bz - az * by;
+      if (crossX * targetNx >= 0) {
+        indices.push(i0, i1, i2);
       } else {
-        indices.push(capCenterIdx, a, b);
+        indices.push(i0, i2, i1);
       }
+    };
+
+    for (let r = 0; r < backCol.length - 1; r++) {
+      const b0 = backCol[r];
+      const b1 = backCol[r + 1];
+      const f0 = frontCol[r];
+      const f1 = frontCol[r + 1];
+      emitTri(b0, f0, f1);
+      emitTri(b0, f1, b1);
     }
   };
 
-  addEndCap(0, -halfW, !isFront);
-  addEndCap(xSegs * pCount, halfW, isFront);
+  addEndCap(0, -halfW, true);
+  addEndCap(xSegs * pCount, halfW, false);
 
   const geo = new THREE.BufferGeometry();
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));

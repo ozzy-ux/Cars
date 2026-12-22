@@ -140,28 +140,55 @@ test('wrap-around front and rear bumpers sweep backward at outer corners', () =>
   checkSweep(frontBumper, true);
   checkSweep(rearBumper, false);
 
-  // Verify bumper end-cap center normals point outward (-X on left cap, +X on right cap)
+  // Verify split-normal quad-strip bumper end caps have outward ±X normals and NO star poles
   for (const [bumper, isFront] of [
     [frontBumper, true],
     [rearBumper, false],
   ] as const) {
     const pos = bumper.geometry.attributes.position;
     const norm = bumper.geometry.attributes.normal;
-    // Last two vertices are the left cap center and right cap center
-    const leftIdx = pos.count - 2;
-    const rightIdx = pos.count - 1;
+    const idx = bumper.geometry.index!;
+
+    // Check vertex valence (connected unique edges) — reject star poles (>= 8 edges)
+    const adj = new Map<number, Set<number>>();
+    for (let i = 0; i < idx.count; i += 3) {
+      const a = idx.getX(i);
+      const b = idx.getX(i + 1);
+      const c = idx.getX(i + 2);
+      for (const [u, v] of [
+        [a, b],
+        [b, c],
+        [c, a],
+      ]) {
+        if (!adj.has(u)) adj.set(u, new Set());
+        if (!adj.has(v)) adj.set(v, new Set());
+        adj.get(u)!.add(v);
+        adj.get(v)!.add(u);
+      }
+    }
+    let maxValence = 0;
+    for (const s of adj.values()) {
+      if (s.size > maxValence) maxValence = s.size;
+    }
     assert.ok(
-      norm.getX(leftIdx) < -0.5,
-      `Left cap normal of ${bumper.name} should point -X, got ${norm.getX(leftIdx)}`,
+      maxValence <= 6,
+      `Found star pole with ${maxValence} edges on ${bumper.name} (expected <= 6)`,
     );
-    assert.ok(
-      norm.getX(rightIdx) > 0.5,
-      `Right cap normal of ${bumper.name} should point +X, got ${norm.getX(rightIdx)}`,
-    );
+
+    // Every split end-cap vertex (pure ±X normal) must face cleanly outward
+    let leftCapVerts = 0;
+    let rightCapVerts = 0;
+    for (let i = 0; i < pos.count; i++) {
+      const nx = norm.getX(i);
+      if (nx < -0.95) leftCapVerts += 1;
+      if (nx > 0.95) rightCapVerts += 1;
+    }
+    assert.ok(leftCapVerts >= 10, `Expected outward -X left cap normals on ${bumper.name}`);
+    assert.ok(rightCapVerts >= 10, `Expected outward +X right cap normals on ${bumper.name}`);
 
     // Check blade mid-face vertex near x = 0, y ≈ 0 faces outward along ±Z
     let outwardFaces = 0;
-    for (let i = 0; i < pos.count - 2; i++) {
+    for (let i = 0; i < pos.count; i++) {
       const z = pos.getZ(i);
       const nz = norm.getZ(i);
       if (Math.abs(pos.getX(i)) < 0.2 && Math.abs(pos.getY(i)) < 0.05) {

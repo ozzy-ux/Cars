@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import {
-  Camera,
   ChevronDown,
   ChevronUp,
   RotateCcw,
@@ -19,16 +18,11 @@ import {
   type ShadingMode,
 } from '../three/dimensions';
 import {
-  computeAspectRatioEstimate,
   getCameraPreset,
   sanitizeLowriderParams,
 } from '../three/lowriderMath';
 import { buildLowrider, type LowriderRig, type LowriderStats } from '../three/buildLowrider';
 import { formatFaNumber } from '../utils/turnaround';
-
-interface LowriderViewport3DProps {
-  onCompareReference?: (presetAngleCode: string) => void;
-}
 
 function createStudioBackdropTexture(): THREE.CanvasTexture {
   const canvas = document.createElement('canvas');
@@ -67,7 +61,7 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 const _desiredPos = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
 
-export function LowriderViewport3D({ onCompareReference }: LowriderViewport3DProps) {
+export function LowriderViewport3D() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<LowriderRig | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
@@ -438,17 +432,14 @@ export function LowriderViewport3D({ onCompareReference }: LowriderViewport3DPro
     handleSelectPreset('front-3q');
   };
 
-  const ratios = computeAspectRatioEstimate(params);
-  const currentPresetSpec = getCameraPreset(preset);
-
   return (
     <section
       id="threejs-blockout"
-      className="relative overflow-hidden rounded-2xl border border-[#E7DEDA] bg-[#F68466]"
-      aria-label="بلاک‌اوت تعاملی سه‌بعدی لورایدر ۶۴"
+      className="relative h-full w-full overflow-hidden bg-[#F68466]"
+      aria-label="پیش‌نمایش سه‌بعدی لورایدر ۶۴"
     >
       {/* Dedicated isolated WebGL canvas mount (no sibling overlays inside mountRef) */}
-      <div className="relative h-[500px] w-full sm:h-[580px] lg:h-[620px]">
+      <div className="relative h-full w-full">
         <div
           ref={mountRef}
           data-testid="lowrider-canvas-mount"
@@ -464,37 +455,20 @@ export function LowriderViewport3D({ onCompareReference }: LowriderViewport3DPro
             <TriangleAlert className="h-8 w-8 text-[#C2185B]" aria-hidden="true" />
             <p className="text-base font-semibold">مرورگر در حال حاضر از WebGL پشتیبانی نمی‌کند.</p>
             <p className="max-w-md text-xs leading-relaxed text-[#65575D]">
-              برای دیدن مدل سه‌بعدی، شتاب‌دهنده گرافیکی مرورگر را فعال کنید یا به تب «تصاویر مرجع چندجهته» بروید.
+              برای نمایش مدل سه‌بعدی، شتاب‌دهنده گرافیکی مرورگر را فعال کنید.
             </p>
           </div>
         )}
 
-        {/* Quiet Top-Right Geometry Spec Overlay (Solid rgba, NO backdrop-blur over WebGL!) */}
-        <div className="pointer-events-none absolute right-4 top-4 z-10 rounded-xl border border-black/10 bg-[#FAF8F7]/92 px-3.5 py-2.5 text-[#1F181B] shadow-sm">
+        {/* Minimal Top-Right Label (Solid rgba, NO backdrop-blur over WebGL) */}
+        <div className="pointer-events-none absolute right-4 top-4 z-10 rounded-xl border border-black/10 bg-[#FAF8F7]/90 px-3 py-2 text-[#1F181B] shadow-sm">
           <div className="flex items-center gap-2 text-xs font-semibold">
-            <span>فاز ۱ · بلاک‌اوت ماژولار</span>
+            <span>لورایدر ۶۴</span>
+            <span aria-hidden="true" className="text-[#65575D]/60">·</span>
+            <span className="font-mono text-[11px] font-normal text-[#65575D] tabular-nums">
+              {formatFaNumber(stats.triangles)} مثلث
+            </span>
           </div>
-          <div className="mt-1 flex items-center gap-2 font-mono text-[11px] text-[#65575D] tabular-nums">
-            <span>{formatFaNumber(stats.triangles)} مثلث</span>
-            <span aria-hidden="true">·</span>
-            <span>{formatFaNumber(stats.modules)} ماژول</span>
-            <span aria-hidden="true">·</span>
-            <span dir="ltr">H/B {ratios.cabinToBodyRatio}×</span>
-          </div>
-        </div>
-
-        {/* Quiet Top-Left Hint + Quick Compare with Reference Photo */}
-        <div className="absolute left-4 top-4 z-10 flex items-center gap-2">
-          {onCompareReference && (
-            <button
-              type="button"
-              onClick={() => onCompareReference(currentPresetSpec.refAngleCode)}
-              className="inline-flex min-h-[36px] items-center gap-1.5 whitespace-nowrap rounded-lg border border-black/10 bg-[#FAF8F7]/95 px-3 py-1.5 text-xs font-medium text-[#1F181B] shadow-sm transition-colors hover:bg-white"
-            >
-              <Camera className="h-3.5 w-3.5 text-[#C2185B]" aria-hidden="true" />
-              <span>دیدن عکس مرجع ({currentPresetSpec.refAngleCode})</span>
-            </button>
-          )}
         </div>
 
         {/* Unified Collapsible Bottom Control Dock (Solid rgba, NO backdrop-blur!) */}

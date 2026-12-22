@@ -33,25 +33,32 @@ export function buildWheel(mats: LowriderMaterialSet, isRightSide: boolean): THR
   whitewall.position.x = w * 0.51;
   wheel.add(whitewall);
 
-  // Deep-dish chrome outer barrel ring
-  const dishGeo = new THREE.CylinderGeometry(r * 0.58, r * 0.58, w * 0.4, 24, 1, true);
-  dishGeo.rotateZ(Math.PI / 2);
+  // Deep-dish chrome outer rim barrel with rolled lip (LatheGeometry keeps inner dish normals visible)
+  const dishProfile = [
+    new THREE.Vector2(r * 0.62, w * 0.475),
+    new THREE.Vector2(r * 0.625, w * 0.535),
+    new THREE.Vector2(r * 0.595, w * 0.552),
+    new THREE.Vector2(r * 0.568, w * 0.535),
+    new THREE.Vector2(r * 0.548, w * 0.41),
+    new THREE.Vector2(r * 0.52, w * 0.39),
+  ];
+  const dishGeo = new THREE.LatheGeometry(dishProfile, 32);
+  dishGeo.rotateZ(-Math.PI / 2);
   const dish = new THREE.Mesh(dishGeo, mats.chrome);
-  dish.position.x = w * 0.32;
   wheel.add(dish);
 
-  // Procedural wire-spoke disc positioned clearly inside outer rim lip
-  const spokeGeo = new THREE.CircleGeometry(r * 0.59, 28);
+  // Procedural wire-spoke disc recessed cleanly inside the deep-dish chrome barrel
+  const spokeGeo = new THREE.CircleGeometry(r * 0.565, 28);
   spokeGeo.rotateY(Math.PI / 2);
   const spoke = new THREE.Mesh(spokeGeo, mats.spokeDisc);
-  spoke.position.x = w * 0.475;
+  spoke.position.x = w * 0.425;
   wheel.add(spoke);
 
-  // Center chrome knock-off cap cone
-  const hubGeo = new THREE.CylinderGeometry(r * 0.11, r * 0.18, 0.08, 16);
+  // Center chrome knock-off cap cone protruding from the recessed spoke hub
+  const hubGeo = new THREE.CylinderGeometry(r * 0.1, r * 0.175, 0.11, 16);
   hubGeo.rotateZ(-Math.PI / 2);
   const hub = new THREE.Mesh(hubGeo, mats.chrome);
-  hub.position.x = w * 0.52;
+  hub.position.x = w * 0.48;
   wheel.add(hub);
 
   if (!isRightSide) {

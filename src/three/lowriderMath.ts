@@ -26,7 +26,8 @@ export function getCameraPreset(id: CameraPresetId): CameraPresetSpec {
 
 /**
  * Computes the vertical body pivot height so the car rotates cleanly around its rear axle
- * without dipping the rear bumper through the studio floor.
+ * without dipping the rear bumper or exhaust tips through the studio floor, and keeps
+ * scaled wheels clear of the front wheel arch.
  */
 export function computeHydraulicTransform(params: LowriderParams): {
   pitchRad: number;
@@ -39,8 +40,25 @@ export function computeHydraulicTransform(params: LowriderParams): {
   // Wheels stay firmly planted on y = 0; body pivots around rear axle Z.
   const rearWheelY = wheelR;
   const frontWheelY = wheelR;
-  // Slight visual lift proportional to pitch keeps rear bumper clear of floor
-  const bodyLiftY = Math.sin(pitchRad) * 0.28 + (wheelR - LOWRIDER_DIMS.wheelRadius) * 0.45;
+
+  // Rear-most low geometry relative to the rear axle pivot (matches buildFascia.ts)
+  const exhaustMinLocalY = 0.19 - 0.032; // bottom of dual exhaust tips
+  const exhaustRearRelZ = (LOWRIDER_DIMS.rearZ - 0.25 - LOWRIDER_DIMS.rearArchZ) * params.lengthScale;
+  const bumperMinLocalY = 0.36 - LOWRIDER_DIMS.bumperHeight / 2;
+  const bumperRearRelZ = (LOWRIDER_DIMS.rearZ - 0.2 - LOWRIDER_DIMS.rearArchZ) * params.lengthScale;
+
+  // Exact world Y offset of rear low points after bodyPivot.rotation.x = -pitchRad (T * R * S)
+  const cosP = Math.cos(pitchRad);
+  const sinP = Math.sin(pitchRad);
+  const exhaustYAfterPitch = exhaustMinLocalY * cosP + exhaustRearRelZ * sinP;
+  const bumperYAfterPitch = bumperMinLocalY * cosP + bumperRearRelZ * sinP;
+  const lowestRearLocalY = Math.min(exhaustYAfterPitch, bumperYAfterPitch);
+
+  const minClearanceY = 0.05;
+  const minLiftForClearance = minClearanceY - lowestRearLocalY;
+  const wheelLiftY = (wheelR - LOWRIDER_DIMS.wheelRadius) * 1.1;
+
+  const bodyLiftY = Math.max(wheelLiftY, minLiftForClearance);
 
   return {
     pitchRad,

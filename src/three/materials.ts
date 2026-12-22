@@ -87,70 +87,368 @@ function createGlassGradientTexture(maxAnisotropy: number): THREE.CanvasTexture 
   return tex;
 }
 
-function createFloralPlaceholderTexture(
-  maxAnisotropy: number,
-  repeatX: number,
-  repeatY: number,
-): THREE.CanvasTexture {
-  const canvas = document.createElement('canvas');
-  canvas.width = 512;
-  canvas.height = 256;
-  const ctx = canvas.getContext('2d')!;
+interface RosePalette {
+  outer: string;
+  mid: string;
+  inner: string;
+  center: string;
+}
 
-  // Cream-blush base matching the reference panel strip
-  ctx.fillStyle = '#f5d8c6';
-  ctx.fillRect(0, 0, 512, 256);
+const ROSE_PALETTES: RosePalette[] = [
+  { outer: '#b92030', mid: '#e03545', inner: '#f46d75', center: '#7a1220' }, // crimson red
+  { outer: '#d19816', mid: '#f3c330', inner: '#fae078', center: '#9b6708' }, // golden yellow
+  { outer: '#1d7a91', mid: '#2ca9c4', inner: '#6cd0e0', center: '#134e5e' }, // turquoise
+  { outer: '#5e2c7d', mid: '#8648ad', inner: '#b57bd6', center: '#3f1a57' }, // royal purple
+  { outer: '#a31f58', mid: '#d63878', inner: '#ee7aa8', center: '#6f113a' }, // hot magenta
+  { outer: '#cf686d', mid: '#f09595', inner: '#fac5bf', center: '#9b3d43' }, // blush coral
+];
 
-  // Stylized placeholder dot/rosette markers indicating floral UV placement
-  const colors = ['#d62849', '#e8a81c', '#2b9eb3', '#7b3fa0', '#e0537d'];
-  const spots = [
-    [64, 128, 30],
-    [152, 120, 26],
-    [244, 134, 32],
-    [336, 122, 27],
-    [432, 130, 31],
-  ];
+const INK_COLOR = '#3a1d22';
 
-  // Subtle green leaf markers connecting medallions
-  ctx.fillStyle = '#5f9e69';
-  for (const [cx, cy, r] of spots) {
+function drawLeaf(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  len: number,
+  angle: number,
+  dark = false,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  const w = len * 0.42;
+  ctx.beginPath();
+  ctx.moveTo(0, 0);
+  ctx.quadraticCurveTo(len * 0.45, -w, len, 0);
+  ctx.quadraticCurveTo(len * 0.45, w, 0, 0);
+  ctx.closePath();
+
+  ctx.fillStyle = dark ? '#558550' : '#73a65f';
+  ctx.fill();
+  ctx.strokeStyle = INK_COLOR;
+  ctx.lineWidth = Math.max(1.8, len * 0.055);
+  ctx.lineJoin = 'round';
+  ctx.stroke();
+
+  // Midrib vein and subtle side veins
+  ctx.beginPath();
+  ctx.moveTo(len * 0.08, 0);
+  ctx.lineTo(len * 0.88, 0);
+  ctx.moveTo(len * 0.34, 0);
+  ctx.lineTo(len * 0.52, -w * 0.45);
+  ctx.moveTo(len * 0.42, 0);
+  ctx.lineTo(len * 0.62, w * 0.42);
+  ctx.strokeStyle = 'rgba(58, 29, 34, 0.55)';
+  ctx.lineWidth = Math.max(1.1, len * 0.032);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawRoseBud(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  angle: number,
+  palette: RosePalette,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(angle);
+
+  // Tiny sepal leaves at base
+  drawLeaf(ctx, -r * 0.4, r * 0.1, r * 1.15, Math.PI * 0.72, true);
+  drawLeaf(ctx, r * 0.4, r * 0.1, r * 1.15, Math.PI * 0.28, true);
+
+  ctx.beginPath();
+  ctx.ellipse(0, -r * 0.25, r * 0.62, r * 0.82, 0, 0, Math.PI * 2);
+  ctx.fillStyle = palette.mid;
+  ctx.fill();
+  ctx.strokeStyle = INK_COLOR;
+  ctx.lineWidth = Math.max(1.8, r * 0.1);
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(-r * 0.1, -r * 0.38, r * 0.32, 0.2, Math.PI * 1.4);
+  ctx.strokeStyle = palette.inner;
+  ctx.lineWidth = Math.max(1.5, r * 0.09);
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function drawIllustratedRose(
+  ctx: CanvasRenderingContext2D,
+  x: number,
+  y: number,
+  r: number,
+  rotation: number,
+  palette: RosePalette,
+): void {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(rotation);
+
+  const lineW = Math.max(2.0, r * 0.062);
+  ctx.lineJoin = 'round';
+  ctx.lineCap = 'round';
+
+  // Ring 1: 6 broad outer petals
+  const outerCount = 6;
+  for (let i = 0; i < outerCount; i++) {
+    const a = (i / outerCount) * Math.PI * 2;
+    ctx.save();
+    ctx.rotate(a);
     ctx.beginPath();
-    ctx.ellipse(cx - r * 0.9, cy + 16, r * 0.55, r * 0.25, -0.4, 0, Math.PI * 2);
+    ctx.moveTo(0, r * 0.08);
+    ctx.bezierCurveTo(r * 0.7, -r * 0.22, r * 1.08, -r * 0.56, r * 0.42, -r * 0.96);
+    ctx.quadraticCurveTo(0, -r * 1.08, -r * 0.42, -r * 0.96);
+    ctx.bezierCurveTo(-r * 1.08, -r * 0.56, -r * 0.7, -r * 0.22, 0, r * 0.08);
+    ctx.closePath();
+    ctx.fillStyle = palette.outer;
     ctx.fill();
-    ctx.beginPath();
-    ctx.ellipse(cx + r * 0.9, cy - 12, r * 0.5, r * 0.24, 0.45, 0, Math.PI * 2);
-    ctx.fill();
-  }
-
-  // Rose blockout medallions
-  spots.forEach(([cx, cy, r], i) => {
-    ctx.fillStyle = colors[i % colors.length];
-    ctx.beginPath();
-    ctx.arc(cx, cy, r, 0, Math.PI * 2);
-    ctx.fill();
-
-    ctx.strokeStyle = 'rgba(255,255,255,0.45)';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.56, 0.2, Math.PI * 1.6);
+    ctx.strokeStyle = INK_COLOR;
+    ctx.lineWidth = lineW;
     ctx.stroke();
 
-    ctx.fillStyle = 'rgba(42,18,24,0.2)';
+    // Subtle sunlit outer rim arc
     ctx.beginPath();
-    ctx.arc(cx, cy, r * 0.24, 0, Math.PI * 2);
+    ctx.arc(0, -r * 0.58, r * 0.34, Math.PI * 1.15, Math.PI * 1.85);
+    ctx.strokeStyle = palette.inner;
+    ctx.lineWidth = lineW * 0.75;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ring 2: 5 mid ruffled petals rotated half-step
+  const midCount = 5;
+  for (let i = 0; i < midCount; i++) {
+    const a = (i / midCount) * Math.PI * 2 + 0.35;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.moveTo(0, r * 0.05);
+    ctx.bezierCurveTo(r * 0.52, -r * 0.14, r * 0.74, -r * 0.44, r * 0.3, -r * 0.68);
+    ctx.quadraticCurveTo(0, -r * 0.78, -r * 0.3, -r * 0.68);
+    ctx.bezierCurveTo(-r * 0.74, -r * 0.44, -r * 0.52, -r * 0.14, 0, r * 0.05);
+    ctx.closePath();
+    ctx.fillStyle = palette.mid;
     ctx.fill();
+    ctx.strokeStyle = INK_COLOR;
+    ctx.lineWidth = lineW * 0.92;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Ring 3: 4 bright inner cup petals
+  const innerCount = 4;
+  for (let i = 0; i < innerCount; i++) {
+    const a = (i / innerCount) * Math.PI * 2 + 0.62;
+    ctx.save();
+    ctx.rotate(a);
+    ctx.beginPath();
+    ctx.ellipse(0, -r * 0.24, r * 0.26, r * 0.21, 0, 0, Math.PI * 2);
+    ctx.fillStyle = palette.inner;
+    ctx.fill();
+    ctx.strokeStyle = INK_COLOR;
+    ctx.lineWidth = lineW * 0.85;
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  // Tight spiral core
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.2, 0, Math.PI * 2);
+  ctx.fillStyle = palette.center;
+  ctx.fill();
+  ctx.strokeStyle = INK_COLOR;
+  ctx.lineWidth = lineW * 0.8;
+  ctx.stroke();
+
+  ctx.beginPath();
+  ctx.arc(0, 0, r * 0.12, 0.3, Math.PI * 1.65);
+  ctx.strokeStyle = palette.inner;
+  ctx.lineWidth = lineW * 0.65;
+  ctx.stroke();
+
+  ctx.restore();
+}
+
+function createSeamlessFloralTapestryTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const size = 1024;
+  const canvas = document.createElement('canvas');
+  canvas.width = size;
+  canvas.height = size;
+  const ctx = canvas.getContext('2d')!;
+
+  // Warm peach-cream vintage canvas base matching the top/rear references
+  ctx.fillStyle = '#f6d9c4';
+  ctx.fillRect(0, 0, size, size);
+
+  // Subtle organic woven speckle texture
+  for (let i = 0; i < 650; i++) {
+    const sx = (i * 197) % size;
+    const sy = (i * 353) % size;
+    ctx.fillStyle = i % 2 === 0 ? 'rgba(180,115,90,0.06)' : 'rgba(255,248,240,0.12)';
+    ctx.fillRect(sx, sy, 3, 3);
+  }
+
+  // Hand-curated balanced tile coordinates [x, y, radius, rot, paletteIdx]
+  const blooms: [number, number, number, number, number][] = [
+    [135, 130, 82, 0.2, 0], // red
+    [390, 120, 74, 1.1, 1], // yellow
+    [665, 155, 80, 2.3, 2], // turquoise
+    [905, 115, 72, 0.8, 4], // magenta
+    [260, 310, 78, 1.8, 3], // purple
+    [535, 345, 84, 0.4, 5], // coral
+    [825, 355, 76, 2.7, 1], // yellow
+    [90, 445, 70, 1.4, 2], // turquoise
+    [395, 550, 82, 0.7, 0], // red
+    [690, 565, 76, 2.0, 4], // magenta
+    [955, 595, 72, 0.1, 3], // purple
+    [165, 700, 80, 1.6, 1], // yellow
+    [515, 765, 74, 2.5, 2], // turquoise
+    [805, 795, 84, 0.5, 0], // red
+    [295, 920, 72, 1.2, 4], // magenta
+    [645, 935, 74, 2.9, 5], // coral
+    [60, 935, 68, 0.9, 5], // coral
+  ];
+
+  // Small filler buds [x, y, r, angle, paletteIdx]
+  const buds: [number, number, number, number, number][] = [
+    [268, 108, 28, -0.5, 4],
+    [530, 145, 26, 0.6, 0],
+    [795, 225, 27, -0.8, 3],
+    [400, 290, 26, 0.9, 5],
+    [685, 340, 28, -0.3, 0],
+    [235, 515, 28, 0.4, 1],
+    [545, 555, 26, -0.6, 3],
+    [840, 540, 26, 0.7, 2],
+    [335, 740, 28, -0.4, 5],
+    [655, 755, 26, 0.8, 1],
+    [115, 260, 26, 0.5, 1],
+    [940, 885, 27, -0.7, 2],
+  ];
+
+  // Helper to wrap any draw call seamlessly across all 9 toroidal tile offsets
+  const drawWrapped = (fn: (ox: number, oy: number) => void) => {
+    for (const ox of [-size, 0, size]) {
+      for (const oy of [-size, 0, size]) {
+        fn(ox, oy);
+      }
+    }
+  };
+
+  // Pass 1: Leaf sprigs underneath blooms
+  drawWrapped((ox, oy) => {
+    blooms.forEach(([x, y, r, rot], i) => {
+      const leafCount = 4;
+      for (let k = 0; k < leafCount; k++) {
+        const angle = rot + (k / leafCount) * Math.PI * 2 + 0.35 * (i % 2 === 0 ? 1 : -1);
+        const startX = x + ox + Math.cos(angle) * r * 0.48;
+        const startY = y + oy + Math.sin(angle) * r * 0.48;
+        drawLeaf(ctx, startX, startY, r * 0.95, angle, k % 2 === 0);
+      }
+    });
   });
 
-  // Subtle border guide inside the trim band
-  ctx.strokeStyle = '#d98f9c';
-  ctx.lineWidth = 6;
-  ctx.strokeRect(3, 3, 506, 250);
+  // Pass 2: Small connecting rosebuds
+  drawWrapped((ox, oy) => {
+    buds.forEach(([x, y, r, a, pIdx]) => {
+      drawRoseBud(ctx, x + ox, y + oy, r, a, ROSE_PALETTES[pIdx]);
+    });
+  });
+
+  // Pass 3: Main multi-layered illustrated roses on top
+  drawWrapped((ox, oy) => {
+    blooms.forEach(([x, y, r, rot, pIdx]) => {
+      drawIllustratedRose(ctx, x + ox, y + oy, r, rot, ROSE_PALETTES[pIdx]);
+    });
+  });
 
   const tex = new THREE.CanvasTexture(canvas);
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.wrapS = THREE.RepeatWrapping;
   tex.wrapT = THREE.RepeatWrapping;
-  tex.repeat.set(repeatX, repeatY);
+  tex.repeat.set(1, 1); // world-space UVs in buildCabin.ts keep scale identical across roof/pillars
+  tex.anisotropy = maxAnisotropy;
+  tex.needsUpdate = true;
+  return tex;
+}
+
+function createFloralGarlandTexture(maxAnisotropy: number): THREE.CanvasTexture {
+  const width = 1024;
+  const height = 256;
+  const canvas = document.createElement('canvas');
+  canvas.width = width;
+  canvas.height = height;
+  const ctx = canvas.getContext('2d')!;
+
+  // Cream-blush side panel strip base
+  ctx.fillStyle = '#f5d7c4';
+  ctx.fillRect(0, 0, width, height);
+
+  // Subtle top/bottom vintage pinstriped inner border
+  ctx.strokeStyle = 'rgba(163, 31, 88, 0.45)';
+  ctx.lineWidth = 6;
+  ctx.beginPath();
+  ctx.moveTo(0, 12);
+  ctx.lineTo(width, 12);
+  ctx.moveTo(0, height - 12);
+  ctx.lineTo(width, height - 12);
+  ctx.stroke();
+
+  // Continuous gently undulating stem vine
+  ctx.beginPath();
+  for (let x = 0; x <= width; x += 16) {
+    const y = height * 0.5 + Math.sin((x / width) * Math.PI * 4) * 14;
+    if (x === 0) ctx.moveTo(x, y);
+    else ctx.lineTo(x, y);
+  }
+  ctx.strokeStyle = '#4e7c48';
+  ctx.lineWidth = 7;
+  ctx.stroke();
+
+  // Seamless horizontal row of 6 roses alternating palettes like the reference side trim
+  const count = 6;
+  const spacing = width / count;
+  const rowPalettes = [1, 3, 2, 0, 4, 2]; // yellow, purple, teal, red, magenta, teal
+
+  const drawHorizontalWrapped = (fn: (ox: number) => void) => {
+    for (const ox of [-width, 0, width]) {
+      fn(ox);
+    }
+  };
+
+  // Leaves hugging both sides of the vine
+  drawHorizontalWrapped((ox) => {
+    for (let i = 0; i < count; i++) {
+      const cx = ox + (i + 0.5) * spacing;
+      const cy = height * 0.5 + (i % 2 === 0 ? -8 : 10);
+      drawLeaf(ctx, cx - 44, cy - 8, 66, -2.55, false);
+      drawLeaf(ctx, cx - 36, cy + 16, 62, 2.65, true);
+      drawLeaf(ctx, cx + 44, cy - 12, 64, -0.45, true);
+      drawLeaf(ctx, cx + 38, cy + 12, 60, 0.52, false);
+    }
+  });
+
+  // Main roses centered along the trim band
+  drawHorizontalWrapped((ox) => {
+    for (let i = 0; i < count; i++) {
+      const cx = ox + (i + 0.5) * spacing;
+      const cy = height * 0.5 + (i % 2 === 0 ? -8 : 10);
+      const r = i % 2 === 0 ? 64 : 60;
+      drawIllustratedRose(ctx, cx, cy, r, i * 0.72, ROSE_PALETTES[rowPalettes[i]]);
+    }
+  });
+
+  const tex = new THREE.CanvasTexture(canvas);
+  tex.colorSpace = THREE.SRGBColorSpace;
+  tex.wrapS = THREE.RepeatWrapping;
+  tex.wrapT = THREE.ClampToEdgeWrapping;
+  tex.repeat.set(1, 1); // aspect-corrected UVs on body/rear trim planes
   tex.anisotropy = maxAnisotropy;
   tex.needsUpdate = true;
   return tex;
@@ -278,11 +576,29 @@ function createWireSpokeTexture(maxAnisotropy: number): THREE.CanvasTexture {
   return tex;
 }
 
+const PAINTED_DEFAULTS = {
+  paintColor: 0xd9266a,
+  paintMetalness: 0.34,
+  paintRoughness: 0.24,
+  paintClearcoat: 0.95,
+  paintClearcoatRoughness: 0.1,
+  paintEnvMapIntensity: 0.78,
+  glassMetalness: 0.16,
+  glassRoughness: 0.15,
+  glassClearcoat: 0.9,
+  glassClearcoatRoughness: 0.08,
+  glassEnvMapIntensity: 0.75,
+  chromeColor: 0xe6edf4,
+  chromeMetalness: 0.95,
+  chromeRoughness: 0.14,
+  chromeEnvMapIntensity: 1.0,
+} as const;
+
 export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterialSet {
   const grilleTex = createGrilleTexture(maxAnisotropy);
   const glassTex = createGlassGradientTexture(maxAnisotropy);
-  const sideFloralTex = createFloralPlaceholderTexture(maxAnisotropy, 3, 1);
-  const roofFloralTex = createFloralPlaceholderTexture(maxAnisotropy, 2, 2);
+  const sideFloralTex = createFloralGarlandTexture(maxAnisotropy);
+  const roofFloralTex = createSeamlessFloralTapestryTexture(maxAnisotropy);
   const plateTex = createLicensePlateTexture(maxAnisotropy);
   const spokeTex = createWireSpokeTexture(maxAnisotropy);
   const headlightTex = createHeadlightTexture(maxAnisotropy);
@@ -298,12 +614,12 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
   ];
 
   const paint = new THREE.MeshPhysicalMaterial({
-    color: 0xd41c64,
-    metalness: 0.24,
-    roughness: 0.28,
-    clearcoat: 0.85,
-    clearcoatRoughness: 0.12,
-    envMapIntensity: 0.65,
+    color: PAINTED_DEFAULTS.paintColor,
+    metalness: PAINTED_DEFAULTS.paintMetalness,
+    roughness: PAINTED_DEFAULTS.paintRoughness,
+    clearcoat: PAINTED_DEFAULTS.paintClearcoat,
+    clearcoatRoughness: PAINTED_DEFAULTS.paintClearcoatRoughness,
+    envMapIntensity: PAINTED_DEFAULTS.paintEnvMapIntensity,
   });
 
   const trimZone = new THREE.MeshStandardMaterial({
@@ -319,25 +635,25 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
   const roofFloralZone = new THREE.MeshStandardMaterial({
     color: 0xffffff,
     map: roofFloralTex,
-    roughness: 0.72,
+    roughness: 0.7,
     metalness: 0.02,
   });
 
   const glass = new THREE.MeshPhysicalMaterial({
     color: 0xffffff,
     map: glassTex,
-    metalness: 0.14,
-    roughness: 0.18,
-    clearcoat: 0.8,
-    clearcoatRoughness: 0.08,
-    envMapIntensity: 0.7,
+    metalness: PAINTED_DEFAULTS.glassMetalness,
+    roughness: PAINTED_DEFAULTS.glassRoughness,
+    clearcoat: PAINTED_DEFAULTS.glassClearcoat,
+    clearcoatRoughness: PAINTED_DEFAULTS.glassClearcoatRoughness,
+    envMapIntensity: PAINTED_DEFAULTS.glassEnvMapIntensity,
   });
 
   const chrome = new THREE.MeshStandardMaterial({
-    color: 0xe6edf4,
-    metalness: 0.94,
-    roughness: 0.16,
-    envMapIntensity: 1.0,
+    color: PAINTED_DEFAULTS.chromeColor,
+    metalness: PAINTED_DEFAULTS.chromeMetalness,
+    roughness: PAINTED_DEFAULTS.chromeRoughness,
+    envMapIntensity: PAINTED_DEFAULTS.chromeEnvMapIntensity,
   });
 
   const grille = new THREE.MeshStandardMaterial({
@@ -525,10 +841,12 @@ export function applyShadingMode(
     mats.spokeDisc.color.setHex(0x8f8782);
     mats.spokeDisc.metalness = 0.05;
   } else {
-    mats.paint.color.setHex(isWire ? 0xd9266a : 0xd9266a);
-    mats.paint.metalness = 0.42;
-    mats.paint.roughness = 0.24;
-    mats.paint.clearcoat = isWire ? 0 : 1.0;
+    mats.paint.color.setHex(PAINTED_DEFAULTS.paintColor);
+    mats.paint.metalness = PAINTED_DEFAULTS.paintMetalness;
+    mats.paint.roughness = PAINTED_DEFAULTS.paintRoughness;
+    mats.paint.clearcoat = isWire ? 0 : PAINTED_DEFAULTS.paintClearcoat;
+    mats.paint.clearcoatRoughness = PAINTED_DEFAULTS.paintClearcoatRoughness;
+    mats.paint.envMapIntensity = PAINTED_DEFAULTS.paintEnvMapIntensity;
 
     mats.trimZone.map = isWire ? null : textures.sideFloral;
     mats.trimZone.color.setHex(isWire ? 0xe8b499 : 0xffffff);
@@ -540,13 +858,16 @@ export function applyShadingMode(
 
     mats.glass.map = isWire ? null : textures.glass;
     mats.glass.color.setHex(isWire ? 0x7b56a0 : 0xffffff);
-    mats.glass.metalness = 0.18;
-    mats.glass.roughness = 0.14;
-    mats.glass.clearcoat = isWire ? 0 : 1.0;
+    mats.glass.metalness = PAINTED_DEFAULTS.glassMetalness;
+    mats.glass.roughness = PAINTED_DEFAULTS.glassRoughness;
+    mats.glass.clearcoat = isWire ? 0 : PAINTED_DEFAULTS.glassClearcoat;
+    mats.glass.clearcoatRoughness = PAINTED_DEFAULTS.glassClearcoatRoughness;
+    mats.glass.envMapIntensity = PAINTED_DEFAULTS.glassEnvMapIntensity;
 
-    mats.chrome.color.setHex(isWire ? 0x475569 : 0xe6edf4);
-    mats.chrome.metalness = 0.96;
-    mats.chrome.roughness = 0.14;
+    mats.chrome.color.setHex(isWire ? 0x475569 : PAINTED_DEFAULTS.chromeColor);
+    mats.chrome.metalness = PAINTED_DEFAULTS.chromeMetalness;
+    mats.chrome.roughness = PAINTED_DEFAULTS.chromeRoughness;
+    mats.chrome.envMapIntensity = PAINTED_DEFAULTS.chromeEnvMapIntensity;
 
     mats.grille.map = isWire ? null : textures.grille;
     mats.grille.color.setHex(isWire ? 0x334155 : 0xffffff);

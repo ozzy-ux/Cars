@@ -80,6 +80,44 @@ function createStrut(
 }
 
 /**
+ * Projects UVs in real-world meters based on each triangle's dominant normal axis
+ * so seamless floral textures render at identical scale across BoxGeometry and ExtrudeGeometry.
+ */
+function applyTriplanarUVs(geo: THREE.BufferGeometry, tilesPerMeter: number): void {
+  const pos = geo.attributes.position;
+  let norm = geo.attributes.normal;
+  if (!norm) {
+    geo.computeVertexNormals();
+    norm = geo.attributes.normal;
+  }
+  const uv = new Float32Array(pos.count * 2);
+  for (let i = 0; i < pos.count; i++) {
+    const x = pos.getX(i);
+    const y = pos.getY(i);
+    const z = pos.getZ(i);
+    const nx = Math.abs(norm.getX(i));
+    const ny = Math.abs(norm.getY(i));
+    const nz = Math.abs(norm.getZ(i));
+
+    let u: number;
+    let v: number;
+    if (ny >= nx && ny >= nz) {
+      u = x * tilesPerMeter;
+      v = z * tilesPerMeter;
+    } else if (nx >= nz) {
+      u = z * tilesPerMeter;
+      v = y * tilesPerMeter;
+    } else {
+      u = x * tilesPerMeter;
+      v = y * tilesPerMeter;
+    }
+    uv[i * 2] = u;
+    uv[i * 2 + 1] = v;
+  }
+  geo.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
+}
+
+/**
  * Builds the iconic oversized trapezoidal greenhouse cabin:
  * opaque lilac reflective glass (NO interior geometry needed),
  * thin chrome A/B pillars, thick slanted floral C-pillar shell, and rounded roof cap.
@@ -137,6 +175,7 @@ export function buildCabin(mats: LowriderMaterialSet): THREE.Group {
     });
     pGeo.translate(0, 0, -0.07);
     pGeo.rotateY(-Math.PI / 2);
+    applyTriplanarUVs(pGeo, 0.85);
 
     const pillar = new THREE.Mesh(pGeo, mats.roofFloralZone);
     pillar.name = side === 1 ? 'cabin-c-pillar-right' : 'cabin-c-pillar-left';
@@ -147,20 +186,58 @@ export function buildCabin(mats: LowriderMaterialSet): THREE.Group {
     group.add(pillar);
   }
 
-  // Rounded floral roof panel cap sitting flush at top of greenhouse
-  const roofDepth = d.cabinTopFrontZ - d.cabinTopRearZ + 0.12;
-  const roofGeo = new THREE.BoxGeometry(d.cabinTopWidth + 0.08, d.roofCapHeight, roofDepth);
+  // Softly crowned rounded floral roof panel cap sitting flush at top of greenhouse
+  const roofDepth = d.cabinTopFrontZ - d.cabinTopRearZ + 0.06;
+  const roofW = d.cabinTopWidth + 0.04;
+  const rw = roofW / 2;
+  const rd = roofDepth / 2;
+  const cornerR = 0.11;
+  const roofShape = new THREE.Shape();
+  roofShape.moveTo(-rw + cornerR, -rd);
+  roofShape.lineTo(rw - cornerR, -rd);
+  roofShape.quadraticCurveTo(rw, -rd, rw, -rd + cornerR);
+  roofShape.lineTo(rw, rd - cornerR);
+  roofShape.quadraticCurveTo(rw, rd, rw - cornerR, rd);
+  roofShape.lineTo(-rw + cornerR, rd);
+  roofShape.quadraticCurveTo(-rw, rd, -rw, rd - cornerR);
+  roofShape.lineTo(-rw, -rd + cornerR);
+  roofShape.quadraticCurveTo(-rw, -rd, -rw + cornerR, -rd);
+
+  const roofGeo = new THREE.ExtrudeGeometry(roofShape, {
+    depth: d.roofCapHeight * 0.65,
+    bevelEnabled: true,
+    bevelThickness: 0.032,
+    bevelSize: 0.04,
+    bevelSegments: 4,
+    curveSegments: 10,
+  });
+  // Lay roof flat in XZ with bottom facing beltline (+Y up)
+  roofGeo.rotateX(Math.PI / 2);
+  // Subtle dome crown lifting center of roof slightly higher than edges
+  const rPos = roofGeo.attributes.position;
+  for (let i = 0; i < rPos.count; i++) {
+    const rx = rPos.getX(i);
+    const ry = rPos.getY(i);
+    const rz = rPos.getZ(i);
+    const nx = rx / (rw + 0.04);
+    const nz = rz / (rd + 0.04);
+    const dome = Math.max(0, 1 - nx * nx * 0.72 - nz * nz * 0.72) * 0.03;
+    rPos.setY(i, ry + (ry > -d.roofCapHeight * 0.35 ? dome : 0));
+  }
+  rPos.needsUpdate = true;
+  roofGeo.computeVertexNormals();
+  applyTriplanarUVs(roofGeo, 0.85);
+
   const roofMesh = new THREE.Mesh(roofGeo, mats.roofFloralZone);
   roofMesh.name = 'cabin-roof-panel';
-  roofMesh.position.set(0, d.cabinHeight + d.roofCapHeight * 0.42, (topFrontRel + topRearRel) / 2);
+  roofMesh.position.set(0, d.cabinHeight + d.roofCapHeight * 0.65, (topFrontRel + topRearRel) / 2);
   roofMesh.castShadow = true;
   group.add(roofMesh);
 
   // Floral rear eyebrow framing the top of the back glass (matches Rear 3/4 reference)
-  const rearHeader = new THREE.Mesh(
-    new THREE.BoxGeometry(d.cabinTopWidth + 0.08, 0.14, 0.08),
-    mats.roofFloralZone,
-  );
+  const rearHeaderGeo = new THREE.BoxGeometry(d.cabinTopWidth + 0.08, 0.14, 0.08);
+  applyTriplanarUVs(rearHeaderGeo, 0.85);
+  const rearHeader = new THREE.Mesh(rearHeaderGeo, mats.roofFloralZone);
   rearHeader.position.set(0, d.cabinHeight - 0.04, topRearRel - 0.03);
   group.add(rearHeader);
 

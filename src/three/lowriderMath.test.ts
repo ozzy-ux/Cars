@@ -28,7 +28,7 @@ test('getCameraPreset returns matching preset or falls back to front-3q', () => 
   assert.equal(getCameraPreset('front-3q').id, 'front-3q');
 });
 
-test('computeHydraulicTransform keeps wheels grounded at y = wheelRadius', () => {
+test('computeHydraulicTransform keeps wheels grounded and rear exhaust above floor', () => {
   const flat = computeHydraulicTransform({ ...DEFAULT_LOWRIDER_PARAMS, hydraulicDeg: 0 });
   const hopped = computeHydraulicTransform({ ...DEFAULT_LOWRIDER_PARAMS, hydraulicDeg: 8 });
 
@@ -37,6 +37,28 @@ test('computeHydraulicTransform keeps wheels grounded at y = wheelRadius', () =>
   assert.equal(flat.pitchRad, 0);
   assert.ok(hopped.pitchRad > flat.pitchRad);
   assert.ok(hopped.bodyLiftY > flat.bodyLiftY);
+
+  for (const deg of [0, 2.2, 6, 10]) {
+    for (const lengthScale of [0.85, 1, 1.2]) {
+      for (const wheelScale of [0.8, 1, 1.35]) {
+        const res = computeHydraulicTransform({
+          ...DEFAULT_LOWRIDER_PARAMS,
+          hydraulicDeg: deg,
+          lengthScale,
+          wheelScale,
+        });
+        const exhaustRelZ = (LOWRIDER_DIMS.rearZ - 0.25 - LOWRIDER_DIMS.rearArchZ) * lengthScale;
+        const exhaustY =
+          res.bodyLiftY +
+          (0.19 - 0.032) * Math.cos(res.pitchRad) +
+          exhaustRelZ * Math.sin(res.pitchRad);
+        assert.ok(
+          exhaustY >= 0.049,
+          `Exhaust clipped floor (y=${exhaustY}) at deg=${deg}, length=${lengthScale}, wheel=${wheelScale}`,
+        );
+      }
+    }
+  }
 });
 
 test('computeAspectRatioEstimate reflects caricature proportions', () => {

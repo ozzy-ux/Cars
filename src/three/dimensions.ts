@@ -42,7 +42,7 @@ export const LOWRIDER_DIMS = {
   frontArchZ: 1.66,
   rearArchZ: -1.62,
   frontArchRadius: 0.34,
-  frontArchHeight: 0.48,
+  frontArchHeight: 0.54,
 
   // Oversized caricature greenhouse cabin
   cabinBaseFrontZ: 1.12,

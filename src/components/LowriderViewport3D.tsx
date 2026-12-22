@@ -61,9 +61,22 @@ function createContactShadowTexture(): THREE.CanvasTexture {
 const _desiredPos = new THREE.Vector3();
 const _desiredTarget = new THREE.Vector3();
 
+/** True when the camera is close enough to a pure side profile that perspective would reveal the far tire. */
+function cameraIsSideProfile(camera: THREE.PerspectiveCamera, target: THREE.Vector3): boolean {
+  const dx = camera.position.x - target.x;
+  const dy = camera.position.y - target.y;
+  const dz = camera.position.z - target.z;
+  const horiz = Math.hypot(dx, dz);
+  const dist = Math.hypot(dx, dy, dz);
+  if (horiz < 1e-4 || dist < 1e-4) return false;
+  return Math.abs(dz) / horiz < 0.12 && Math.abs(dy) / dist < 0.28;
+}
+
 export function LowriderViewport3D() {
   const mountRef = useRef<HTMLDivElement | null>(null);
   const rigRef = useRef<LowriderRig | null>(null);
+  const cameraRef = useRef<THREE.PerspectiveCamera | null>(null);
+  const controlsRef = useRef<OrbitControls | null>(null);
   const requestRenderRef = useRef<(() => void) | null>(null);
   const cameraGoalRef = useRef<{
     active: boolean;
@@ -143,7 +156,7 @@ export function LowriderViewport3D() {
 
     renderer.outputColorSpace = THREE.SRGBColorSpace;
     renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    renderer.toneMappingExposure = 1.08;
+    renderer.toneMappingExposure = 0.9;
     renderer.setPixelRatio(isSoftwareGl ? 1 : Math.min(window.devicePixelRatio, 2));
     renderer.shadowMap.enabled = !isSoftwareGl;
     renderer.shadowMap.type = THREE.PCFSoftShadowMap;
@@ -180,8 +193,29 @@ export function LowriderViewport3D() {
     const initialPreset = getCameraPreset('front-3q');
     const camera = new THREE.PerspectiveCamera(32, width / height, 0.1, 100);
     camera.position.set(...initialPreset.position);
+    cameraRef.current = camera;
+
+    // The side reference is a flat profile. A perspective side camera lets the
+    // far tire peek past the near tire below the rocker, so the settled side
+    // preset renders orthographically and matches that profile.
+    const sideCamera = new THREE.OrthographicCamera(-1, 1, 1, -1, 0.1, 100);
+    const syncSideCamera = () => {
+      const dist = camera.position.distanceTo(controls.target);
+      const halfH = dist * Math.tan(THREE.MathUtils.degToRad(camera.fov * 0.5));
+      const halfW = halfH * camera.aspect;
+      sideCamera.left = -halfW;
+      sideCamera.right = halfW;
+      sideCamera.top = halfH;
+      sideCamera.bottom = -halfH;
+      sideCamera.zoom = 1;
+      sideCamera.position.copy(camera.position);
+      sideCamera.quaternion.copy(camera.quaternion);
+      sideCamera.up.copy(camera.up);
+      sideCamera.updateProjectionMatrix();
+    };
 
     const controls = new OrbitControls(camera, renderer.domElement);
+    controlsRef.current = controls;
     controls.target.set(...initialPreset.target);
     controls.enableDamping = !isSoftwareGl;
     controls.dampingFactor = 0.08;
@@ -191,11 +225,11 @@ export function LowriderViewport3D() {
     controls.update();
 
     // Warm/cool 3-point studio lighting rig
-    const hemi = new THREE.HemisphereLight(0xfff1e6, 0xd87c76, 0.9);
+    const hemi = new THREE.HemisphereLight(0xfff1e6, 0xd87c76, 0.62);
     scene.add(hemi);
 
-    const keyLight = new THREE.DirectionalLight(0xfff4e8, 1.38);
-    keyLight.position.set(-5.5, 8.2, 6.4);
+    const keyLight = new THREE.DirectionalLight(0xfff4e8, 0.62);
+    keyLight.position.set(-4.2, 6.4, 5.2);
     keyLight.castShadow = !isSoftwareGl;
     keyLight.shadow.mapSize.set(1024, 1024);
     keyLight.shadow.camera.near = 1;
@@ -208,8 +242,8 @@ export function LowriderViewport3D() {
     keyLight.shadow.normalBias = 0.02;
     scene.add(keyLight);
 
-    const rimLight = new THREE.DirectionalLight(0xd9e8ff, 0.72);
-    rimLight.position.set(5.2, 4.4, -6.5);
+    const rimLight = new THREE.DirectionalLight(0xffe8f2, 0.18);
+    rimLight.position.set(1.4, 4.2, -6.2);
     scene.add(rimLight);
 
     // Subtle studio floor shadow receiver + contact grounding disc
@@ -331,7 +365,14 @@ export function LowriderViewport3D() {
         }
 
         controls.update();
-        renderer.render(scene, camera);
+        // Stay orthographic for any nearly side-on view, including zoom, so the
+        // far tire cannot peek past the near tire below the rocker.
+        if (cameraIsSideProfile(camera, controls.target)) {
+          syncSideCamera();
+          renderer.render(scene, sideCamera);
+        } else {
+          renderer.render(scene, camera);
+        }
 
         const done = () => {
           renderBusy = false;
@@ -356,6 +397,7 @@ export function LowriderViewport3D() {
       const nextH = container.clientHeight || 1;
       camera.aspect = nextW / nextH;
       camera.updateProjectionMatrix();
+      if (cameraIsSideProfile(camera, controls.target)) syncSideCamera();
       renderer.setSize(nextW, nextH);
       requestRender();
     });
@@ -374,6 +416,8 @@ export function LowriderViewport3D() {
       renderer.domElement.removeEventListener('webglcontextlost', handleContextLost);
       renderer.domElement.removeEventListener('webglcontextrestored', handleContextRestored);
       rig.dispose();
+      cameraRef.current = null;
+      controlsRef.current = null;
       envTarget.dispose();
       backdropTex.dispose();
       contactTex.dispose();
@@ -415,6 +459,17 @@ export function LowriderViewport3D() {
   const handleSelectPreset = (id: CameraPresetId) => {
     setPreset(id);
     const spec = getCameraPreset(id);
+    const camera = cameraRef.current;
+    const controls = controlsRef.current;
+    if (camera) {
+      // Straight-down views need a non-Y up vector or OrbitControls rolls the car ~45°.
+      if (id === 'top') {
+        camera.up.set(0, 0, -1);
+      } else {
+        camera.up.set(0, 1, 0);
+      }
+      controls?.update();
+    }
     cameraGoalRef.current = {
       active: true,
       pos: spec.position,

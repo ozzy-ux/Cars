@@ -390,9 +390,10 @@ function createFloralGarlandTexture(maxAnisotropy: number): THREE.CanvasTexture 
   ctx.fillStyle = '#f5d7c4';
   ctx.fillRect(0, 0, width, height);
 
-  // Subtle top/bottom vintage pinstriped inner border
-  ctx.strokeStyle = 'rgba(163, 31, 88, 0.45)';
-  ctx.lineWidth = 6;
+  // Soft cream inner border. A magenta pinstripe read as dashed body paint
+  // along the chrome rails in the side and three-quarter views.
+  ctx.strokeStyle = 'rgba(214, 186, 164, 0.7)';
+  ctx.lineWidth = 4;
   ctx.beginPath();
   ctx.moveTo(0, 12);
   ctx.lineTo(width, 12);
@@ -577,20 +578,20 @@ function createWireSpokeTexture(maxAnisotropy: number): THREE.CanvasTexture {
 }
 
 const PAINTED_DEFAULTS = {
-  paintColor: 0xd9266a,
-  paintMetalness: 0.34,
-  paintRoughness: 0.24,
-  paintClearcoat: 0.95,
-  paintClearcoatRoughness: 0.1,
-  paintEnvMapIntensity: 0.78,
+  paintColor: 0xc41e62,
+  paintMetalness: 0.0,
+  paintRoughness: 0.78,
+  paintClearcoat: 0.0,
+  paintClearcoatRoughness: 0.5,
+  paintEnvMapIntensity: 0.02,
   glassMetalness: 0.16,
   glassRoughness: 0.15,
   glassClearcoat: 0.9,
   glassClearcoatRoughness: 0.08,
   glassEnvMapIntensity: 0.75,
   chromeColor: 0xe6edf4,
-  chromeMetalness: 0.95,
-  chromeRoughness: 0.14,
+  chromeMetalness: 0.82,
+  chromeRoughness: 0.22,
   chromeEnvMapIntensity: 1.0,
 } as const;
 
@@ -620,6 +621,8 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
     clearcoat: PAINTED_DEFAULTS.paintClearcoat,
     clearcoatRoughness: PAINTED_DEFAULTS.paintClearcoatRoughness,
     envMapIntensity: PAINTED_DEFAULTS.paintEnvMapIntensity,
+    emissive: 0x5a1028,
+    emissiveIntensity: 0.12,
   });
 
   const trimZone = new THREE.MeshStandardMaterial({
@@ -654,6 +657,9 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
     metalness: PAINTED_DEFAULTS.chromeMetalness,
     roughness: PAINTED_DEFAULTS.chromeRoughness,
     envMapIntensity: PAINTED_DEFAULTS.chromeEnvMapIntensity,
+    // Side-facing bumper caps reflect a dark slice of the room map and read brown.
+    emissive: 0x6a7178,
+    emissiveIntensity: 0.28,
   });
 
   const grille = new THREE.MeshStandardMaterial({
@@ -681,9 +687,9 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
   });
 
   const amberSignal = new THREE.MeshStandardMaterial({
-    color: 0xf59e0b,
-    emissive: 0xc2610c,
-    emissiveIntensity: 0.45,
+    color: 0xe87812,
+    emissive: 0xb45309,
+    emissiveIntensity: 0.28,
     roughness: 0.2,
     metalness: 0.15,
   });
@@ -721,6 +727,10 @@ export function createLowriderMaterials(maxAnisotropy: number): LowriderMaterial
     color: 0x221a1e,
     roughness: 0.9,
     metalness: 0.1,
+    side: THREE.DoubleSide,
+    polygonOffset: true,
+    polygonOffsetFactor: 1,
+    polygonOffsetUnits: 1,
   });
 
   const allMaterials = [
@@ -805,6 +815,8 @@ export function applyShadingMode(
     mats.paint.metalness = 0.0;
     mats.paint.roughness = 0.85;
     mats.paint.clearcoat = 0;
+    mats.paint.envMapIntensity = 0.04;
+    mats.paint.emissiveIntensity = 0;
 
     mats.trimZone.map = null;
     mats.trimZone.color.setHex(0xc9beb8);
@@ -823,6 +835,7 @@ export function applyShadingMode(
     mats.chrome.color.setHex(0xbcb5b0);
     mats.chrome.metalness = 0.1;
     mats.chrome.roughness = 0.65;
+    mats.chrome.emissiveIntensity = 0;
 
     mats.grille.map = null;
     mats.grille.color.setHex(0x6e6763);
@@ -844,6 +857,8 @@ export function applyShadingMode(
     mats.paint.color.setHex(PAINTED_DEFAULTS.paintColor);
     mats.paint.metalness = PAINTED_DEFAULTS.paintMetalness;
     mats.paint.roughness = PAINTED_DEFAULTS.paintRoughness;
+    mats.paint.emissive.setHex(0x5a1028);
+    mats.paint.emissiveIntensity = isWire ? 0 : 0.12;
     mats.paint.clearcoat = isWire ? 0 : PAINTED_DEFAULTS.paintClearcoat;
     mats.paint.clearcoatRoughness = PAINTED_DEFAULTS.paintClearcoatRoughness;
     mats.paint.envMapIntensity = PAINTED_DEFAULTS.paintEnvMapIntensity;
@@ -868,6 +883,8 @@ export function applyShadingMode(
     mats.chrome.metalness = PAINTED_DEFAULTS.chromeMetalness;
     mats.chrome.roughness = PAINTED_DEFAULTS.chromeRoughness;
     mats.chrome.envMapIntensity = PAINTED_DEFAULTS.chromeEnvMapIntensity;
+    mats.chrome.emissive.setHex(0x6a7178);
+    mats.chrome.emissiveIntensity = isWire ? 0 : 0.28;
 
     mats.grille.map = isWire ? null : textures.grille;
     mats.grille.color.setHex(isWire ? 0x334155 : 0xffffff);
@@ -878,8 +895,8 @@ export function applyShadingMode(
     mats.headlightLens.emissiveIntensity = isWire ? 0 : 0.18;
     mats.taillightLens.color.setHex(0xd91432);
     mats.taillightLens.emissiveIntensity = isWire ? 0 : 0.55;
-    mats.amberSignal.color.setHex(0xf59e0b);
-    mats.amberSignal.emissiveIntensity = isWire ? 0 : 0.45;
+    mats.amberSignal.color.setHex(0xe87812);
+    mats.amberSignal.emissiveIntensity = isWire ? 0 : 0.28;
     mats.tire.color.setHex(0x201b1e);
     mats.whitewall.color.setHex(0xf5f2ee);
     mats.spokeDisc.map = isWire ? null : textures.spoke;

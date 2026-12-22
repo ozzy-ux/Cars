@@ -226,28 +226,32 @@ export function appendMatchedQuadCap(
   const aIdx = colA.map(pushV);
   const bIdx = colB.map(pushV);
 
-  const emitTri = (i0: number, i1: number, i2: number) => {
-    const ax = positions[i1 * 3] - positions[i0 * 3];
-    const ay = positions[i1 * 3 + 1] - positions[i0 * 3 + 1];
-    const az = positions[i1 * 3 + 2] - positions[i0 * 3 + 2];
-    const bx = positions[i2 * 3] - positions[i0 * 3];
-    const by = positions[i2 * 3 + 1] - positions[i0 * 3 + 1];
-    const bz = positions[i2 * 3 + 2] - positions[i0 * 3 + 2];
-    const nx = ay * bz - az * by;
-    const ny = az * bx - ax * bz;
-    const nz = ax * by - ay * bx;
-    const dot = nx * targetNormal.x + ny * targetNormal.y + nz * targetNormal.z;
-    if (dot >= 0) {
-      indices.push(i0, i1, i2);
-    } else {
-      indices.push(i0, i2, i1);
-    }
-  };
-
   const rows = Math.min(aIdx.length, bIdx.length);
   for (let r = 0; r < rows - 1; r++) {
-    emitTri(aIdx[r], bIdx[r], bIdx[r + 1]);
-    emitTri(aIdx[r], bIdx[r + 1], aIdx[r + 1]);
+    const a = aIdx[r];
+    const b = bIdx[r];
+    const c = bIdx[r + 1];
+    const d = aIdx[r + 1];
+    const ax = positions[b * 3] - positions[a * 3];
+    const ay = positions[b * 3 + 1] - positions[a * 3 + 1];
+    const az = positions[b * 3 + 2] - positions[a * 3 + 2];
+    const bx = positions[c * 3] - positions[a * 3];
+    const by = positions[c * 3 + 1] - positions[a * 3 + 1];
+    const bz = positions[c * 3 + 2] - positions[a * 3 + 2];
+    const cx = positions[d * 3] - positions[a * 3];
+    const cy = positions[d * 3 + 1] - positions[a * 3 + 1];
+    const cz = positions[d * 3 + 2] - positions[a * 3 + 2];
+    // Wind each quad from its own face normal so a crowned deck cannot reverse
+    // later rows, while both triangles of the quad still share one orientation.
+    const nx = ay * bz - az * by + by * cz - bz * cy;
+    const ny = az * bx - ax * bz + bz * cx - bx * cz;
+    const nz = ax * by - ay * bx + bx * cy - by * cx;
+    const flip = nx * targetNormal.x + ny * targetNormal.y + nz * targetNormal.z < 0;
+    if (flip) {
+      indices.push(a, c, b, a, d, c);
+    } else {
+      indices.push(a, b, c, a, c, d);
+    }
   }
 }
 

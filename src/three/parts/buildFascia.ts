@@ -227,14 +227,14 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
     mats.chrome,
   );
   frontBumper.name = 'bumper-front-sculpted';
-  frontBumper.position.set(0, 0.37, d.frontZ + 0.075);
+  frontBumper.position.set(0, d.bumperCenterY, d.frontZ + 0.075);
   frontGroup.add(frontBumper);
 
   // Classic vertical chrome bumperette guards flanking front license plate
   const bumperetteGeo = new THREE.BoxGeometry(0.055, d.bumperHeight * 0.92, 0.075);
   for (const side of [-1, 1] as const) {
     const guard = new THREE.Mesh(bumperetteGeo, mats.chrome);
-    guard.position.set(side * 0.27, 0.365, d.frontZ + 0.175);
+    guard.position.set(side * 0.27, d.bumperCenterY - 0.005, d.frontZ + 0.175);
     frontGroup.add(guard);
   }
 
@@ -242,14 +242,14 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   const sigGeo = new THREE.BoxGeometry(0.24, 0.068, 0.048);
   for (const side of [-1, 1] as const) {
     const sig = new THREE.Mesh(sigGeo, mats.amberSignal);
-    sig.position.set(side * 0.78, 0.365, d.frontZ + 0.115);
+    sig.position.set(side * 0.78, d.bumperCenterY - 0.005, d.frontZ + 0.128);
     sig.rotation.y = side * -0.14;
     frontGroup.add(sig);
   }
 
   // Front pink/gold license plate sitting proud in center bumper recess
   const frontPlate = new THREE.Mesh(plateGeo, mats.licensePlate);
-  frontPlate.position.set(0, 0.36, d.frontZ + 0.21);
+  frontPlate.position.set(0, d.bumperCenterY - 0.01, d.frontZ + 0.21);
   frontGroup.add(frontPlate);
 
   // Dark recessed backing plate inside the front headlight & grille cavity
@@ -313,12 +313,12 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
     mats.chrome,
   );
   rearBumper.name = 'bumper-rear-sculpted';
-  rearBumper.position.set(0, 0.36, d.rearZ - 0.075);
+  rearBumper.position.set(0, d.bumperCenterY, d.rearZ - 0.075);
   rearGroup.add(rearBumper);
 
   // Rear license plate centered in bumper recess
   const rearPlate = new THREE.Mesh(plateGeo, mats.licensePlate);
-  rearPlate.position.set(0, 0.355, d.rearZ - 0.195);
+  rearPlate.position.set(0, d.bumperCenterY - 0.005, d.rearZ - 0.195);
   rearPlate.rotation.y = Math.PI;
   rearGroup.add(rearPlate);
 
@@ -328,13 +328,13 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   rearBossGeo.rotateX(Math.PI / 2);
   for (const side of [-1, 1] as const) {
     const ribTop = new THREE.Mesh(rearRibGeo, mats.chrome);
-    ribTop.position.set(side * 0.48, 0.382, d.rearZ - 0.135);
+    ribTop.position.set(side * 0.48, d.bumperCenterY + 0.022, d.rearZ - 0.135);
     ribTop.rotation.y = side * -0.08;
     const ribBot = new THREE.Mesh(rearRibGeo, mats.chrome);
-    ribBot.position.set(side * 0.48, 0.328, d.rearZ - 0.135);
+    ribBot.position.set(side * 0.48, d.bumperCenterY - 0.032, d.rearZ - 0.135);
     ribBot.rotation.y = side * -0.08;
     const boss = new THREE.Mesh(rearBossGeo, mats.chrome);
-    boss.position.set(side * 0.78, 0.36, d.rearZ - 0.095);
+    boss.position.set(side * 0.78, d.bumperCenterY, d.rearZ - 0.095);
     boss.rotation.y = side * -0.14;
     rearGroup.add(ribTop, ribBot, boss);
   }

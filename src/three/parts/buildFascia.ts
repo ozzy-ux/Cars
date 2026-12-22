@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { LOWRIDER_DIMS } from '../dimensions';
+import { buildQuadGridCap, mergeGroupByMaterial } from '../geometryUtils';
 import type { LowriderMaterialSet } from '../materials';
 
 /**
@@ -31,7 +32,7 @@ function createSculptedBumper(
     [-1.0, -depth * 0.42], // close loop to bottom tuck
   ];
 
-  const xSegs = 36;
+  const xSegs = 28;
   const pCount = profile.length;
   const positions: number[] = [];
   const uvs: number[] = [];
@@ -75,20 +76,17 @@ function createSculptedBumper(
   // Close left & right bumper end caps with unshared (split-normal) pole-free quad strips
   // so flat ±X cap normals never bleed onto the curved chrome bumper blade.
   const addEndCap = (ringStart: number, xVal: number, isLeftCap: boolean) => {
-    // Extract the 9 unique perimeter points [0..8] for this end ring
     const getYZ = (ip: number): [number, number] => [
       positions[(ringStart + ip) * 3 + 1],
       positions[(ringStart + ip) * 3 + 2],
     ];
     const [yBot, zBack] = getYZ(0);
     const [yTop] = getYZ(8);
-    // Ascending front/top stations [1..7]
     const frontStations: [number, number][] = [];
     for (let ip = 1; ip <= 7; ip++) {
       frontStations.push(getYZ(ip));
     }
 
-    // Build matched back/front station columns so the cap forms clean quads (max valence <= 5, zero center pole)
     const backCol: number[] = [];
     const frontCol: number[] = [];
 
@@ -99,30 +97,25 @@ function createSculptedBumper(
       return idx;
     };
 
-    // Row 0: bottom tuck back + bottom lip front
     backCol.push(pushCapVert(yBot, zBack));
     frontCol.push(pushCapVert(frontStations[0][0], frontStations[0][1]));
 
-    // Intermediate rows: matching Y along back edge paired with sculpted front profile stations
     for (let i = 1; i < frontStations.length - 1; i++) {
       const [fy, fz] = frontStations[i];
       backCol.push(pushCapVert(fy, zBack));
       frontCol.push(pushCapVert(fy, fz));
     }
 
-    // Top row: top tuck back + upper shelf front
     const lastFront = frontStations[frontStations.length - 1];
     backCol.push(pushCapVert(yTop, zBack));
     frontCol.push(pushCapVert(lastFront[0], lastFront[1]));
 
-    // Outward normal is -X on left cap, +X on right cap
     const targetNx = isLeftCap ? -1 : 1;
     const emitTri = (i0: number, i1: number, i2: number) => {
       const ay = positions[i1 * 3 + 1] - positions[i0 * 3 + 1];
       const az = positions[i1 * 3 + 2] - positions[i0 * 3 + 2];
       const by = positions[i2 * 3 + 1] - positions[i0 * 3 + 1];
       const bz = positions[i2 * 3 + 2] - positions[i0 * 3 + 2];
-      // X component of (v1 - v0) x (v2 - v0)
       const crossX = ay * bz - az * by;
       if (crossX * targetNx >= 0) {
         indices.push(i0, i1, i2);
@@ -168,7 +161,7 @@ function createHollowLightBezel(outerR: number, innerR: number, depth: number, m
     new THREE.Vector2(innerR, depth * 0.36),
     new THREE.Vector2(innerR, -depth * 0.45),
   ];
-  const geo = new THREE.LatheGeometry(profile, 28);
+  const geo = new THREE.LatheGeometry(profile, 22);
   geo.rotateX(Math.PI / 2);
   const mesh = new THREE.Mesh(geo, mat);
   mesh.castShadow = true;
@@ -176,19 +169,11 @@ function createHollowLightBezel(outerR: number, innerR: number, depth: number, m
 }
 
 /**
- * Builds a subtly domed circular light lens facing +Z.
+ * Builds a pole-free, subtly domed circular light lens facing +Z using an indexed quad grid.
+ * Replaces 552-triangle polar SphereGeometry with 72 clean quads/tris and zero zenith pinching.
  */
 function createDomedLens(radius: number, mat: THREE.Material): THREE.Mesh {
-  const geo = new THREE.SphereGeometry(radius, 24, 12, 0, Math.PI * 2, 0, Math.PI * 0.46);
-  geo.rotateX(Math.PI / 2);
-  geo.scale(1, 1, 0.34);
-  // Planar front projection keeps vertical headlight fluting straight and concentric rings centered
-  const pos = geo.attributes.position;
-  const uv = geo.attributes.uv;
-  for (let i = 0; i < pos.count; i++) {
-    uv.setXY(i, pos.getX(i) / (radius * 2) + 0.5, pos.getY(i) / (radius * 2) + 0.5);
-  }
-  uv.needsUpdate = true;
+  const geo = buildQuadGridCap(radius, 6, radius * 0.34);
   return new THREE.Mesh(geo, mat);
 }
 
@@ -220,9 +205,8 @@ function createHollowFrame(
 }
 
 /**
- * Builds sculpted front fascia (wrap-around blade bumper, bumperettes, hollow recessed grille bezel,
- * quad domed headlights, amber signals, plate) and rear fascia (wrap-around bumper, floral band,
- * triple recessed taillights, plate, chrome ribs, and dual exhaust).
+ * Builds sculpted front & rear fascia with pole-free quad-grid domed light lenses,
+ * merging static same-material chrome, lens, signal, and plate pieces to cut draw calls.
  */
 export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   const group = new THREE.Group();
@@ -276,7 +260,7 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   frontBacking.position.set(0, 0.62, d.frontZ + 0.004);
   frontGroup.add(frontBacking);
 
-  // Hollow rectangular chrome grille surround frame (replaces flat solid slab)
+  // Hollow rectangular chrome grille surround frame
   const frontSurround = createHollowFrame(1.96, 0.26, 0.032, 0.085, mats.chrome);
   frontSurround.position.set(0, 0.62, d.frontZ + 0.015);
   frontGroup.add(frontSurround);
@@ -297,7 +281,7 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   grilleBar.position.set(0, 0.758, d.frontZ + 0.055);
   frontGroup.add(grilleBar);
 
-  // Quad round headlights with hollow rolled chrome rings & domed vintage lenses
+  // Quad round headlights with hollow rolled chrome rings & pole-free quad-grid domed lenses
   for (const side of [-1, 1] as const) {
     for (const offset of [0.64, 0.855]) {
       const bezel = createHollowLightBezel(
@@ -340,7 +324,7 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
 
   // Subtle horizontal chrome rib bars & small reverse/bolt bosses flush in rear bumper channel
   const rearRibGeo = new THREE.BoxGeometry(0.42, 0.02, 0.025);
-  const rearBossGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.035, 12);
+  const rearBossGeo = new THREE.CylinderGeometry(0.022, 0.024, 0.035, 10);
   rearBossGeo.rotateX(Math.PI / 2);
   for (const side of [-1, 1] as const) {
     const ribTop = new THREE.Mesh(rearRibGeo, mats.chrome);
@@ -374,7 +358,7 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   rearFrame.position.set(0, 0.6, d.rearZ - 0.01);
   rearGroup.add(rearFrame);
 
-  // Triple round classic 1964 Impala taillights on each side (hollow bezels + domed ruby lenses)
+  // Triple round classic 1964 Impala taillights on each side (hollow bezels + pole-free domed ruby lenses)
   for (const side of [-1, 1] as const) {
     for (const offset of [0.44, 0.66, 0.88]) {
       const bezel = createHollowLightBezel(
@@ -395,7 +379,7 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   }
 
   // Dual thin chrome exhaust tips tucked beneath rear bumper
-  const exhaustGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.34, 16);
+  const exhaustGeo = new THREE.CylinderGeometry(0.032, 0.032, 0.34, 12);
   exhaustGeo.rotateX(Math.PI / 2);
   for (const side of [-1, 1] as const) {
     const pipe = new THREE.Mesh(exhaustGeo, mats.chrome);
@@ -404,6 +388,12 @@ export function buildFascia(mats: LowriderMaterialSet): THREE.Group {
   }
 
   group.add(rearGroup);
+
+  // Merge repeated fascia chrome/lens/plate/signal pieces while keeping sculpted bumpers separate
+  mergeGroupByMaterial(group, {
+    namePrefix: 'fascia',
+    preserveNames: new Set(['bumper-front-sculpted', 'bumper-rear-sculpted']),
+  });
 
   return group;
 }

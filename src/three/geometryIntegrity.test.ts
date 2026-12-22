@@ -7,7 +7,8 @@ import type { LowriderMaterialSet } from './materials';
 import { buildBody, bodyFlankOffsetAtY } from './parts/buildBody';
 import { buildCabin } from './parts/buildCabin';
 import { buildFascia } from './parts/buildFascia';
-import { buildWheel } from './parts/buildWheel';
+import { buildWheel, createSharedWheelGeometries } from './parts/buildWheel';
+import { inspectGeometryTopology } from './geometryUtils';
 
 function createHeadlessMaterials(): LowriderMaterialSet {
   const std = () => new THREE.MeshStandardMaterial();
@@ -49,24 +50,27 @@ function buildHeadlessRig() {
   bodyPivot.add(bodyOffset);
   root.add(bodyPivot);
 
-  const fl = buildWheel(mats, false);
-  const fr = buildWheel(mats, true);
-  const rl = buildWheel(mats, false);
-  const rr = buildWheel(mats, true);
+  const sharedWheelGeos = createSharedWheelGeometries();
+  const fl = buildWheel(mats, false, sharedWheelGeos);
+  const fr = buildWheel(mats, true, sharedWheelGeos);
+  const rl = buildWheel(mats, false, sharedWheelGeos);
+  const rr = buildWheel(mats, true, sharedWheelGeos);
   root.add(fl, fr, rl, rr);
 
-  return { root, bodyPivot, body, cabin, fascia, wheels: [fl, fr, rl, rr] };
+  return { root, bodyPivot, body, cabin, fascia, wheels: [fl, fr, rl, rr], sharedWheelGeos };
 }
 
-test('all sculpted geometries have finite positions, normals, and UVs', () => {
+test('all sculpted geometries are indexed, pole-free, lean, and have finite attributes', () => {
   const rig = buildHeadlessRig();
   let meshCount = 0;
   let totalTriangles = 0;
+  const uniqueGeos = new Set<THREE.BufferGeometry>();
 
   rig.root.traverse((obj) => {
     if (!(obj instanceof THREE.Mesh)) return;
     meshCount += 1;
     const geo = obj.geometry;
+    uniqueGeos.add(geo);
 
     for (const attrName of ['position', 'normal', 'uv'] as const) {
       const attr = geo.attributes[attrName];
@@ -79,18 +83,151 @@ test('all sculpted geometries have finite positions, normals, and UVs', () => {
       }
     }
 
-    if (geo.index) {
-      totalTriangles += geo.index.count / 3;
-    } else if (geo.attributes.position) {
-      totalTriangles += geo.attributes.position.count / 3;
-    }
+    const topo = inspectGeometryTopology(geo);
+    assert.ok(topo.isIndexed, `Expected indexed geometry on ${obj.name || geo.type}`);
+    assert.equal(
+      topo.starPoleCount,
+      0,
+      `Found ${topo.starPoleCount} star pole(s) (maxValence=${topo.maxValence}) on ${obj.name || geo.type}`,
+    );
+    assert.ok(
+      topo.maxValence <= 6,
+      `Unexpected vertex valence ${topo.maxValence} on ${obj.name || geo.type}`,
+    );
+
+    totalTriangles += topo.triangles;
   });
 
-  assert.ok(meshCount >= 20, `Expected composite model, got ${meshCount} meshes`);
+  // Optimized draw-call budget & triangle budget
   assert.ok(
-    totalTriangles > 2000 && totalTriangles < 40000,
-    `Unexpected triangle count: ${totalTriangles}`,
+    meshCount >= 20 && meshCount <= 45,
+    `Expected consolidated draw-call count between 20 and 45, got ${meshCount}`,
   );
+  assert.ok(
+    totalTriangles > 2000 && totalTriangles < 16000,
+    `Expected optimized triangle budget (< 16000), got ${totalTriangles}`,
+  );
+  // All 4 wheels must share identical BufferGeometry instances
+  assert.equal(
+    (rig.wheels[0].children[0] as THREE.Mesh).geometry,
+    (rig.wheels[1].children[0] as THREE.Mesh).geometry,
+    'Wheel tire geometry should be shared across wheels',
+  );
+  assert.ok(uniqueGeos.size < meshCount, 'Expected shared BufferGeometry reuse across wheels');
+});
+
+test('lofted body hull, quad roof, and unified tire have outward-facing normals', () => {
+  const rig = buildHeadlessRig();
+  const body = rig.body.getObjectByName('body-main-shell') as THREE.Mesh;
+  const roof = rig.cabin.getObjectByName('cabin-roof-panel') as THREE.Mesh;
+  const tire = rig.wheels[1].getObjectByName('wheel-tire') as THREE.Mesh; // right wheel (+X out)
+  assert.ok(body && roof && tire, 'Expected body, roof, and tire meshes');
+
+  // Check body normals on +X flank, -X flank, +Y top deck, +Z nose, -Z tail
+  const bp = body.geometry.attributes.position;
+  const bn = body.geometry.attributes.normal;
+  let plusX = 0, minusX = 0, plusY = 0, plusZ = 0, minusZ = 0;
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    const nx = bn.getX(i), ny = bn.getY(i), nz = bn.getZ(i);
+    if (x > 1.0 && Math.abs(z) < 0.8 && y > 0.35 && y < 0.7 && nx > 0.5) plusX += 1;
+    if (x < -1.0 && Math.abs(z) < 0.8 && y > 0.35 && y < 0.7 && nx < -0.5) minusX += 1;
+    if (Math.abs(x) < 0.4 && z > 2.2 && z < 2.8 && y > 0.75 && ny > 0.5) plusY += 1;
+    if (z > 3.0 && nz > 0.9) plusZ += 1;
+    if (z < -3.0 && nz < -0.9) minusZ += 1;
+  }
+  assert.ok(plusX > 0 && minusX > 0, `Body flank normals wrong (+X=${plusX}, -X=${minusX})`);
+  assert.ok(plusY > 0, `Body hood top normals wrong (+Y=${plusY})`);
+  assert.ok(plusZ > 0 && minusZ > 0, `Body end-cap normals wrong (+Z=${plusZ}, -Z=${minusZ})`);
+
+  // Verify painted flank shading above the rounded front wheel arch has zero nz ripple or underside bleed,
+  // while split-normal arch ceiling vertices cleanly face downward (-Y).
+  let archFlankVerts = 0;
+  let archCeilingVerts = 0;
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    const nx = bn.getX(i), ny = bn.getY(i), nz = bn.getZ(i);
+    if (x > 1.0 && z > 1.1 && z < 2.15 && y > 0.56 && y < 0.72) {
+      if (ny < -0.5 && Math.abs(nx) < 0.2) {
+        archCeilingVerts += 1;
+      } else {
+        archFlankVerts += 1;
+        assert.ok(nx > 0.94, `Unexpected arch flank normal nx=${nx.toFixed(3)} at z=${z.toFixed(2)}, y=${y.toFixed(2)}`);
+        assert.ok(Math.abs(nz) < 0.08, `Arch flank normal nz ripple=${nz.toFixed(3)} at z=${z.toFixed(2)}, y=${y.toFixed(2)}`);
+        assert.ok(ny > -0.22 && ny < 0.22, `Arch flank normal ny=${ny.toFixed(3)} out of smooth range at z=${z.toFixed(2)}, y=${y.toFixed(2)}`);
+      }
+    }
+  }
+  assert.ok(archFlankVerts > 20, `Expected sampled arch flank vertices, got ${archFlankVerts}`);
+  assert.ok(archCeilingVerts > 5, `Expected split-normal arch ceiling vertices, got ${archCeilingVerts}`);
+
+  // Verify upper fender-to-hood shoulder bevel stays laser-straight over the wheel arch
+  // (zero arch-induced vertical bulge and smooth progressive normal roll)
+  const shoulderBevelBottomYs: number[] = [];
+  for (let i = 0; i < bp.count; i++) {
+    const x = bp.getX(i), y = bp.getY(i), z = bp.getZ(i);
+    const nx = bn.getX(i), ny = bn.getY(i), nz = bn.getZ(i);
+    if (x > 1.0 && z >= 1.12 && z <= 2.2 && y >= 0.715 && y <= 0.82 && nx > 0.25) {
+      assert.ok(
+        Math.abs(nz) <= 0.05,
+        `Shoulder bevel nz ripple=${nz.toFixed(3)} at z=${z.toFixed(2)}, y=${y.toFixed(3)}`,
+      );
+      if (ny > 0.12 && ny < 0.28) {
+        shoulderBevelBottomYs.push(y);
+      }
+    }
+  }
+  assert.ok(shoulderBevelBottomYs.length >= 10, 'Expected shoulder bevel stations over wheel arch');
+  const bevelMinY = Math.min(...shoulderBevelBottomYs);
+  const bevelMaxY = Math.max(...shoulderBevelBottomYs);
+  assert.ok(
+    bevelMaxY - bevelMinY < 0.015,
+    `Upper fender shoulder bulged over wheel arch (spread=${(bevelMaxY - bevelMinY).toFixed(4)}m)`,
+  );
+
+  // Check roof top dome faces +Y, bottom faces -Y, and bevel skirt faces radially outward
+  const rp = roof.geometry.attributes.position;
+  const rn = roof.geometry.attributes.normal;
+  let roofUp = 0, roofDown = 0, skirtInward = 0;
+  for (let i = 0; i < rp.count; i++) {
+    const x = rp.getX(i), y = rp.getY(i), z = rp.getZ(i);
+    if (y > 0.08 && rn.getY(i) > 0.8) roofUp += 1;
+    if (y < 0.005 && rn.getY(i) < -0.8) roofDown += 1;
+    if (y > 0.02 && y < 0.08 && Math.hypot(x, z) > 0.5) {
+      if (x * rn.getX(i) + z * rn.getZ(i) < -0.01) skirtInward += 1;
+    }
+  }
+  assert.ok(roofUp > 10, `Expected outward +Y roof dome normals, got ${roofUp}`);
+  assert.ok(roofDown > 10, `Expected outward -Y roof bottom normals, got ${roofDown}`);
+  assert.equal(skirtInward, 0, `Found ${skirtInward} inward-facing roof skirt vertices`);
+
+  // Check C-pillar split-normal end caps face outward (-X left, +X right)
+  const cp = rig.cabin.getObjectByName('cabin-c-pillar-right') as THREE.Mesh;
+  assert.ok(cp, 'Expected cabin-c-pillar-right');
+  const cpPos = cp.geometry.attributes.position;
+  const cpNorm = cp.geometry.attributes.normal;
+  let capLeftOut = 0, capRightOut = 0;
+  for (let i = 0; i < cpPos.count; i++) {
+    if (cpPos.getX(i) < -0.07 && cpNorm.getX(i) < -0.95) capLeftOut += 1;
+    if (cpPos.getX(i) > 0.07 && cpNorm.getX(i) > 0.95) capRightOut += 1;
+  }
+  assert.equal(capLeftOut, 4, `Expected 4 outward -X left cap normals on C-pillar, got ${capLeftOut}`);
+  assert.equal(capRightOut, 4, `Expected 4 outward +X right cap normals on C-pillar, got ${capRightOut}`);
+
+  // Check right wheel tire outer tread faces radially outward and outer sidewall faces +X
+  const tp = tire.geometry.attributes.position;
+  const tn = tire.geometry.attributes.normal;
+  let treadOut = 0, sideOut = 0;
+  for (let i = 0; i < tp.count; i++) {
+    const r = Math.hypot(tp.getY(i), tp.getZ(i));
+    if (r > 0.25 && Math.abs(tp.getX(i)) <= 0.07) {
+      const dot = (tp.getY(i) * tn.getY(i) + tp.getZ(i) * tn.getZ(i)) / r;
+      if (dot > 0.5) treadOut += 1;
+    }
+    if (tp.getX(i) > 0.08 && tn.getX(i) > 0.5) sideOut += 1;
+  }
+  assert.ok(treadOut > 10, `Expected outward radial tire tread normals, got ${treadOut}`);
+  assert.ok(sideOut > 10, `Expected outward +X tire sidewall normals, got ${sideOut}`);
 });
 
 test('sculpted body hull tucks rocker inward and bulges outward at shoulder', () => {

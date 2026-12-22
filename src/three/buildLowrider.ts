@@ -5,7 +5,7 @@ import { applyShadingMode, createLowriderMaterials } from './materials';
 import { buildBody } from './parts/buildBody';
 import { buildCabin } from './parts/buildCabin';
 import { buildFascia } from './parts/buildFascia';
-import { buildWheel } from './parts/buildWheel';
+import { buildWheel, createSharedWheelGeometries } from './parts/buildWheel';
 
 export interface LowriderStats {
   triangles: number;
@@ -74,14 +74,15 @@ export function buildLowrider(maxAnisotropy: number): LowriderRig {
   bodyPivot.add(bodyOffset);
   root.add(bodyPivot);
 
-  // Wheels stay planted flush on ground plane y = 0
-  const fl = buildWheel(mats, false);
+  // Wheels stay planted flush on ground plane y = 0 and share one set of GPU buffers
+  const sharedWheelGeos = createSharedWheelGeometries();
+  const fl = buildWheel(mats, false, sharedWheelGeos);
   fl.name = 'wheel-front-left';
-  const fr = buildWheel(mats, true);
+  const fr = buildWheel(mats, true, sharedWheelGeos);
   fr.name = 'wheel-front-right';
-  const rl = buildWheel(mats, false);
+  const rl = buildWheel(mats, false, sharedWheelGeos);
   rl.name = 'wheel-rear-left';
-  const rr = buildWheel(mats, true);
+  const rr = buildWheel(mats, true, sharedWheelGeos);
   rr.name = 'wheel-rear-right';
 
   root.add(fl, fr, rl, rr);

@@ -286,8 +286,57 @@ function createIndexedCPillarGeometry(
   geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
   geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
   geo.setIndex(indices);
+  unwrapIndexedByDominantAxis(geo, 0.85);
   geo.computeVertexNormals();
   return geo;
+}
+
+/**
+ * Split shared vertices and assign planar floral UVs from each face normal.
+ * Side faces keep Z/Y mapping; rear/front faces use X/Y so roses stay round
+ * instead of stretching into stripes on the C-pillar wrap.
+ */
+function unwrapIndexedByDominantAxis(geo: THREE.BufferGeometry, scale: number): void {
+  const srcPos = geo.attributes.position;
+  const srcIdx = geo.index;
+  if (!srcIdx) return;
+
+  const positions: number[] = [];
+  const uvs: number[] = [];
+  const indices: number[] = [];
+  const a = new THREE.Vector3();
+  const b = new THREE.Vector3();
+  const c = new THREE.Vector3();
+  const ab = new THREE.Vector3();
+  const ac = new THREE.Vector3();
+  const n = new THREE.Vector3();
+
+  for (let i = 0; i < srcIdx.count; i += 3) {
+    a.fromBufferAttribute(srcPos, srcIdx.getX(i));
+    b.fromBufferAttribute(srcPos, srcIdx.getX(i + 1));
+    c.fromBufferAttribute(srcPos, srcIdx.getX(i + 2));
+    n.crossVectors(ab.subVectors(b, a), ac.subVectors(c, a));
+    const ax = Math.abs(n.x);
+    const ay = Math.abs(n.y);
+    const az = Math.abs(n.z);
+    const base = positions.length / 3;
+
+    for (const p of [a, b, c]) {
+      positions.push(p.x, p.y, p.z);
+      if (ax >= ay && ax >= az) {
+        uvs.push(p.z * scale, p.y * scale);
+      } else if (az >= ay) {
+        uvs.push(p.x * scale, p.y * scale);
+      } else {
+        uvs.push(p.x * scale, p.z * scale);
+      }
+    }
+    indices.push(base, base + 1, base + 2);
+  }
+
+  geo.setAttribute('position', new THREE.Float32BufferAttribute(positions, 3));
+  geo.setAttribute('uv', new THREE.Float32BufferAttribute(uvs, 2));
+  geo.setIndex(indices);
 }
 
 function createStrut(

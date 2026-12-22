@@ -19,7 +19,7 @@ export const DEFAULT_LOWRIDER_PARAMS: LowriderParams = {
   lengthScale: 1.0,
   cabinHeightScale: 1.0,
   wheelScale: 1.0,
-  hydraulicDeg: 2.2,
+  hydraulicDeg: 0,
 };
 
 /**
@@ -62,15 +62,16 @@ export const LOWRIDER_DIMS = {
   wheelTrackHalfX: 0.89,
 
   // Bumpers & lights
-  bumperWidth: 2.24,
-  bumperHeight: 0.23,
+  bumperWidth: 2.32,
+  bumperHeight: 0.28,
+  bumperCenterY: 0.33,
   bumperDepth: 0.22,
   headlightRadius: 0.105,
   taillightRadius: 0.088,
 
-  // Side floral trim band
-  trimHeight: 0.19,
-  trimCenterY: 0.51,
+  // Side floral trim band, kept above both wheel-arch peaks
+  trimHeight: 0.15,
+  trimCenterY: 0.675,
   trimFrontZ: 1.24,
   trimRearZ: -2.86,
 } as const;
@@ -94,8 +95,8 @@ export const CAMERA_PRESETS: CameraPresetSpec[] = [
   {
     id: 'front',
     label: 'روبرو',
-    position: [0, 1.0, 6.4],
-    target: [0, 0.85, 0],
+    position: [0, 1.22, 7.3],
+    target: [0, 0.7, 0],
     refAngleCode: '0°',
   },
   {
@@ -108,15 +109,15 @@ export const CAMERA_PRESETS: CameraPresetSpec[] = [
   {
     id: 'rear',
     label: 'پشت',
-    position: [0, 1.0, -6.4],
-    target: [0, 0.85, 0],
+    position: [0, 1.48, -7.5],
+    target: [0, 0.62, 0],
     refAngleCode: '180°',
   },
   {
     id: 'top',
     label: 'بالا',
-    position: [-0.01, 9.8, 0.01],
-    target: [0, 0.55, 0],
+    position: [0, 14.6, 0],
+    target: [0, 0.55, 0.42],
     refAngleCode: 'TOP',
   },
   {

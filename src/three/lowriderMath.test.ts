@@ -28,6 +28,12 @@ test('getCameraPreset returns matching preset or falls back to front-3q', () => 
   assert.equal(getCameraPreset('front-3q').id, 'front-3q');
 });
 
+test('default stance keeps the body level', () => {
+  assert.equal(DEFAULT_LOWRIDER_PARAMS.hydraulicDeg, 0);
+  assert.equal(sanitizeLowriderParams({}).hydraulicDeg, 0);
+  assert.equal(computeHydraulicTransform(DEFAULT_LOWRIDER_PARAMS).pitchRad, 0);
+});
+
 test('computeHydraulicTransform keeps wheels grounded and rear exhaust above floor', () => {
   const flat = computeHydraulicTransform({ ...DEFAULT_LOWRIDER_PARAMS, hydraulicDeg: 0 });
   const hopped = computeHydraulicTransform({ ...DEFAULT_LOWRIDER_PARAMS, hydraulicDeg: 8 });

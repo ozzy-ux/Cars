@@ -16,7 +16,7 @@ export function sanitizeLowriderParams(raw: Partial<LowriderParams>): LowriderPa
     lengthScale: clampParam(raw.lengthScale ?? 1, 0.85, 1.2, 1),
     cabinHeightScale: clampParam(raw.cabinHeightScale ?? 1, 0.7, 1.3, 1),
     wheelScale: clampParam(raw.wheelScale ?? 1, 0.8, 1.35, 1),
-    hydraulicDeg: clampParam(raw.hydraulicDeg ?? 2.2, 0, 10, 2.2),
+    hydraulicDeg: clampParam(raw.hydraulicDeg ?? 0, 0, 10, 0),
   };
 }
 
@@ -44,7 +44,7 @@ export function computeHydraulicTransform(params: LowriderParams): {
   // Rear-most low geometry relative to the rear axle pivot (matches buildFascia.ts)
   const exhaustMinLocalY = 0.19 - 0.032; // bottom of dual exhaust tips
   const exhaustRearRelZ = (LOWRIDER_DIMS.rearZ - 0.25 - LOWRIDER_DIMS.rearArchZ) * params.lengthScale;
-  const bumperMinLocalY = 0.36 - LOWRIDER_DIMS.bumperHeight / 2;
+  const bumperMinLocalY = LOWRIDER_DIMS.bumperCenterY - LOWRIDER_DIMS.bumperHeight / 2;
   const bumperRearRelZ = (LOWRIDER_DIMS.rearZ - 0.2 - LOWRIDER_DIMS.rearArchZ) * params.lengthScale;
 
   // Exact world Y offset of rear low points after bodyPivot.rotation.x = -pitchRad (T * R * S)

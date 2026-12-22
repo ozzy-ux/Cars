@@ -16,7 +16,7 @@ export function sanitizeLowriderParams(raw: Partial<LowriderParams>): LowriderPa
     lengthScale: clampParam(raw.lengthScale ?? 1, 0.85, 1.2, 1),
     cabinHeightScale: clampParam(raw.cabinHeightScale ?? 1, 0.7, 1.3, 1),
     wheelScale: clampParam(raw.wheelScale ?? 1, 0.8, 1.35, 1),
-    hydraulicDeg: clampParam(raw.hydraulicDeg ?? 2.2, 0, 10, 2.2),
+    hydraulicDeg: clampParam(raw.hydraulicDeg ?? 0, 0, 10, 0),
   };
 }
 

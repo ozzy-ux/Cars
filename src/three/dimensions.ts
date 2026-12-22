@@ -19,7 +19,7 @@ export const DEFAULT_LOWRIDER_PARAMS: LowriderParams = {
   lengthScale: 1.0,
   cabinHeightScale: 1.0,
   wheelScale: 1.0,
-  hydraulicDeg: 2.2,
+  hydraulicDeg: 0,
 };
 
 /**
